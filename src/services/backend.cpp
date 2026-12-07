@@ -531,6 +531,19 @@ bool backendWebUiUrl(char* out, size_t out_size) {
 
 bool backendHasSpoolNumbers() { return s_mode != BACKEND_SPOOLSYNC; }
 
+bool backendSpoolRef(int spool_id, char* out, size_t out_size) {
+  if (!out || out_size == 0) return false;
+  out[0] = '\0';
+  if (s_mode != BACKEND_SPOOLSYNC) {
+    snprintf(out, out_size, "#%d", spool_id);
+    return true;
+  }
+  char uuid[SPOOLSYNC_UUID_LEN];
+  if (!spoolsyncSpoolUuid(spool_id, uuid, sizeof(uuid))) return false;
+  snprintf(out, out_size, "%.8s", uuid);
+  return true;
+}
+
 void backendStatusLine(char* out, size_t out_size) {
   if (!out || out_size == 0) return;
 

@@ -540,6 +540,15 @@ static const lv_font_t* nameWrapFont(const LabelArea& a, bool tall, const LabelC
 
 // Every label the scale prints, laid out as `layout` says.
 // What the big number arrangements fill on a canvas of this size.
+// The large number is the one the server shows for the spool. SpoolSync has
+// none: the scale's own counter changes with a restart and has no place on
+// paper, so the label goes without and its text takes the room.
+static SpoolLabelData withServerNumber(const SpoolLabelData& d) {
+  SpoolLabelData out = d;
+  if (!backendHasSpoolNumbers()) out.id = 0;
+  return out;
+}
+
 static BigIdBox bigIdBox(lv_coord_t canvas_w, lv_coord_t canvas_h) {
   const lv_coord_t M = dots(LR_MARGIN_PX);
   return BigIdBox{ M, M, (lv_coord_t)(canvas_w - 2 * M), (lv_coord_t)(canvas_h - 2 * M) };
@@ -578,7 +587,8 @@ static LabelPlaced layoutLabel(lv_obj_t* canvas, const LabelPrinterConfig& print
   LabelContent body = c;
   LabelPlaced p{ LabelBody{ 0, true, "lines under the number" }, 0, true, true };
   if (labelPresetIsBigId(preset)) {
-    const BigIdContent big{ c.d, &layout, c.lines, c.facts, c.n };
+    const SpoolLabelData numbered = withServerNumber(*c.d);
+    const BigIdContent big{ &numbered, &layout, c.lines, c.facts, c.n };
     labelDrawBigId(canvas, bigIdBox(cw, ch), big);
     if (!canvas) p.whole = p.fits = labelBigIdFits(bigIdBox(cw, ch), big);
     return p;
@@ -932,6 +942,7 @@ int labelIdShareLimit(const LabelPrinterConfig& printer, const LabelLayout& layo
   LabelFactList l;
   labelSpoolFacts(layout, spool, capacity, &l);
   colorNameOffTitle(&spool, layout, l);
+  spool = withServerNumber(spool);
   return labelBigIdShareLimit(bigIdBox(turned ? h : content_w, turned ? content_w : h),
                               BigIdContent{ &spool, &layout, l.line_ptrs, l.facts, l.n });
 }

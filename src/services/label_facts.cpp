@@ -121,13 +121,15 @@ void labelSpoolFacts(const LabelLayout& layout, const SpoolLabelData& spool, int
   // that shows them is wrong a week later (Nikolai, 25.09.2026).
   char id[12];
   char color[LABEL_LINE_LEN];
-  snprintf(id, sizeof(id), "#%d", spool.id);
+  // Not the bare number: on SpoolSync that one is the scale's own and the
+  // next restart hands it out differently, which paper does not follow.
+  const bool has_id = backendSpoolRef(spool.id, id, sizeof(id));
   colorText(spool, layout, color, sizeof(color));
   // The compact arrangement moves the maker down here, as the first fact.
   if (layout.preset == LABEL_PRESET_COMPACT && labelLayoutHas(layout, LF_VENDOR) &&
       spool.vendor[0])
     addFact(out, capacity, LabelFact{ nullptr, spool.vendor });
-  if (labelLayoutHas(layout, LF_SPOOL_ID) && !labelPresetIsBigId(layout.preset))
+  if (has_id && labelLayoutHas(layout, LF_SPOOL_ID) && !labelPresetIsBigId(layout.preset))
     addFact(out, capacity, LabelFact{ backendName(), id });
   if (labelLayoutHas(layout, LF_COLOR) && color[0])
     addFact(out, capacity, LabelFact{ T(STR_LBL_L_COLOR), color });
