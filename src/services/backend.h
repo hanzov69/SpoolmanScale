@@ -22,13 +22,19 @@
 //  Settings > API Keys with "Read Status" and "Manage Inventory".
 //  The key is optional: an instance with authentication disabled
 //  answers without it. See SpoolmanScale_BamBuddy_Integration.md.
+//  SpoolSync uses one API token sent as a bearer, created in its
+//  Settings > API tokens with the permissions the scale needs
+//  (services/spoolsync_api.h names them). Always required.
 // ============================================================
 
 enum BackendMode : uint8_t {
   BACKEND_SPOOLMAN = 0,
   BACKEND_FILAMAN  = 1,
-  BACKEND_BAMBUDDY = 2
+  BACKEND_BAMBUDDY = 2,
+  BACKEND_SPOOLSYNC = 3
 };
+// One past the last mode, for the places that walk them all.
+#define BACKEND_MODE_COUNT 4
 
 // Return value used by backend_api when a call has no equivalent in
 // the active backend. Deliberately distinct from the HTTP client's
@@ -45,6 +51,7 @@ BackendMode backendMode();
 void        backendSetSelection(BackendMode mode, uint8_t profile);
 bool        backendIsFilaMan();
 bool        backendIsBamBuddy();
+bool        backendIsSpoolSync();
 
 // Base URL of the active backend, always without a trailing slash.
 // In Spoolman mode this is cfg_spoolman_base, so existing behaviour
@@ -80,6 +87,14 @@ void        filamanSetDeviceToken(const char* token);   // persists
 // an instance with authentication disabled needs no key at all.
 const char* bambuddyApiKey();
 void        bambuddySetApiKey(const char* key);         // persists
+
+// SpoolSync's API token, "ss_" and 40 hex characters. Empty when unset.
+const char* spoolsyncApiKey();
+void        spoolsyncSetApiKey(const char* key);        // persists
+
+// The API key of the active backend, "" where it has none (Spoolman). What
+// a settings page shows as set or missing, and what a request snapshot takes.
+const char* backendApiKey();
 
 // Access to a Spoolman server. Spoolman itself has none ("no authentication by
 // design"), so this is for Spoolman behind a proxy with a password, and for a
@@ -125,11 +140,12 @@ bool        backendProfileStoreOnline(uint8_t id, const char* addr, uint8_t mode
 uint32_t    spoolmanAccessStamp();
 
 // True when the active backend has everything it needs to talk to
-// its server. Spoolman and BamBuddy only need a base URL.
+// its server. Spoolman and BamBuddy only need a base URL, SpoolSync its
+// token as well.
 bool backendIsConfigured();
 
-// Product name of the active backend, "Spoolman", "FilaMan" or "BamBuddy", or
-// the name of the active online service.
+// Product name of the active backend, "Spoolman", "FilaMan", "BamBuddy" or
+// "SpoolSync", or the name of the active online service.
 const char* backendName();
 
 // The credentials of what is active are entered in the browser: a setup step
@@ -153,8 +169,8 @@ const BackendInfo* backendInfoList(size_t* count);
 // The row of a mode; the first row for one the table does not know.
 const BackendInfo& backendInfo(BackendMode mode);
 
-// Three letter code for the status bar: "SPM", "SPY", "FLM", "BBY", and "BBS" for
-// BamBuddy with a Spoolman server behind it. Three characters exactly: the
+// Three letter code for the status bar: "SPM", "SPY", "FLM", "BBY", "SSY", and "BBS"
+// for BamBuddy with a Spoolman server behind it. Three characters exactly: the
 // header leaves 32 px before the scale reading, which is about four at font
 // 12, so a longer code would push into it.
 const char* backendBadge();
@@ -172,6 +188,7 @@ void backendCaption(char* out, size_t out_size);
 //   BamBuddy   none yet. Its inventory page opens a spool through a query
 //              that has not been checked on a running instance, and with a
 //              Spoolman server behind it the id is that server's.
+//   SpoolSync  https://host/spools/<uuid>, the uuid behind the scale's id
 bool backendSpoolPageUrl(int spool_id, char* out, size_t out_size);
 
 // Where a person opens the active backend's own web interface, for the
@@ -182,11 +199,18 @@ bool backendSpoolPageUrl(int spool_id, char* out, size_t out_size);
 // address yet, and for an online service without an account page.
 bool backendWebUiUrl(char* out, size_t out_size);
 
+// Whether a spool's id is a number the server shows as well, one a person
+// can read off its page and type in. False on SpoolSync: its spools go by a
+// UUID, and the id the scale shows is a number of its own for this session
+// (services/spoolsync_ids.h) that the next restart hands out differently.
+bool backendHasSpoolNumbers();
+
 // One line summary of the active backend for boot logs and diagnostics.
 //
 //   Spoolman | host=192.168.1.50 | configured=yes
 //   FilaMan | host=192.168.1.50 | key=set | device=set | configured=yes
 //   BamBuddy | host=192.168.1.50:8000 | key=set | configured=yes
+//   SpoolSync | host=https://spoolsync.lan | key=set | configured=yes
 //
 // The credential fields only appear where a backend has them, Spoolman
 // has none.

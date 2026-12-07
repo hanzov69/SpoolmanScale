@@ -691,7 +691,9 @@ void fetchAndFillLocationList() {
   // own table also with Spoolman behind it (list_locations filters nothing),
   // and Spooly behind its Spoolman API (04.12.2026: an empty sixth location
   // was listed).
-  if (backendIsFilaMan() || backendIsBamBuddy() || backendProfileId() == BP_SPOOLY) return;
+  // SpoolSync too: its storage locations are objects of their own.
+  if (backendIsFilaMan() || backendIsBamBuddy() || backendIsSpoolSync() ||
+      backendProfileId() == BP_SPOOLY) return;
 
   lv_obj_t *hint_row = lv_obj_create(loc_list_obj);
   lv_obj_set_size(hint_row, 360, 40);

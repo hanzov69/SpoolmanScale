@@ -97,6 +97,8 @@ bool tagFieldHoldsSeveral() {
   // BamBuddy holds tag_uid and tray_uuid, which is two identities of one chip
   // rather than two chips. A second flange has nowhere to go.
   if (backendIsBamBuddy()) return false;
+  // SpoolSync keeps one nfcTagId per spool, and it is unique.
+  if (backendIsSpoolSync()) return false;
 
   // Spoolman. The list field holds several while the switch that appends
   // rather than replaces is on, and that needs nothing from the server.

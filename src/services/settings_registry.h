@@ -77,7 +77,8 @@ enum SettingScope : uint8_t {
   SC_SPOOLMAN = 1,
   SC_FILAMAN  = 2,
   SC_BAMBUDDY = 4,
-  SC_ALL      = 7,
+  SC_SPOOLSYNC = 8,
+  SC_ALL      = 15,
 };
 
 struct SettingDesc {

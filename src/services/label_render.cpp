@@ -816,6 +816,11 @@ void labelQrForSpool(int spool_id, char* out, size_t n) {
   const char* base = labelLinkBase();
   if (backendIsFilaMan())       snprintf(out, n, "%s/spools/%d", base, spool_id);
   else if (backendIsBamBuddy()) snprintf(out, n, "%s/inventory?spool=%d", base, spool_id);
+  else if (backendIsSpoolSync()) {
+    // SpoolSync's spool page goes by the uuid behind the scale's id. Without
+    // one - an id from another session - the code names the server alone.
+    if (!backendSpoolPageUrl(spool_id, out, n)) snprintf(out, n, "%s/spools", base);
+  }
   else if (base[0] && strcmp(base, "http://") != 0) snprintf(out, n, "%s/spool/show/%d", base, spool_id);
   else                          snprintf(out, n, "WEB+SPOOLMAN:S-%d", spool_id);
 }
@@ -829,7 +834,9 @@ void labelQrForFilament(const SpoolLabelData& spool, char* out, size_t n) {
   const int filament_id = spool.filament_id;
   const char* base = labelLinkBase();
   // BamBuddy keeps no filament, and a Spoolman with no address has no page.
-  if (filament_id <= 0 || backendIsBamBuddy() || !base[0] || strcmp(base, "http://") == 0) return;
+  // Nor has SpoolSync a page of its own for a filament type.
+  if (filament_id <= 0 || backendIsBamBuddy() || backendIsSpoolSync() || !base[0] ||
+      strcmp(base, "http://") == 0) return;
   if (backendIsFilaMan()) snprintf(out, n, "%s/filaments/%d", base, filament_id);
   else                    snprintf(out, n, "%s/filament/show/%d", base, filament_id);
 }

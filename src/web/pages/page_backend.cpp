@@ -64,7 +64,7 @@ static String backendOpenLink() {
 }
 
 static String body() {
-  const bool creds = backendIsFilaMan() || backendIsBamBuddy();
+  const bool creds = backendIsFilaMan() || backendIsBamBuddy() || backendIsSpoolSync();
   const bool online = backendProfileIsOnline();
 
   String h;
@@ -99,7 +99,7 @@ static String body() {
   h += F("</h2><p class='brow'>");
   h += T(STR_W_BACKEND_ROW_LOCAL);
   h += F("</p><div class='btabs'>");
-  for (uint8_t m = 0; m < 3; m++) {
+  for (uint8_t m = 0; m < BACKEND_MODE_COUNT; m++) {
     const bool on = !online && backendMode() == (BackendMode)m;
     h += F("<button class='btab");
     if (on) h += F(" on");
@@ -321,6 +321,24 @@ static String body() {
            "<p class='note'>");
     h += T(STR_W_BB_SETUP);
     h += F("</p></div>");
+  } else if (backendIsSpoolSync()) {
+    // One token as well, and never optional: SpoolSync answers nothing but
+    // its health check without it.
+    h += F("<div class='card wide'><h2>");
+    h += T(STR_W_C_CREDS);
+    h += F("</h2><div class='field'><label>");
+    h += T(STR_W_APIKEY);
+    h += F(" &middot; ");
+    h += T(spoolsyncApiKey()[0] ? STR_W_SET : STR_W_UNSET);
+    h += F("</label><div class='inrow'>"
+           "<input id='yk' type='password' placeholder='ss_...' value='");
+    h += spoolsyncApiKey()[0] ? F("________________") : F("");
+    h += F("'><button onclick='setSs()'>");
+    h += T(STR_W_SAVE);
+    h += F("</button></div><span class='msg' id='yk-s'></span></div>"
+           "<p class='note'>");
+    h += T(STR_W_SS_SETUP);
+    h += F("</p></div>");
   } else {
     h += F("<div class='card wide'><h2>");
     h += T(STR_W_C_CREDS);
@@ -406,6 +424,9 @@ static String body() {
          // again on saving, and this picks up the answer for the line above.
          "function setBb(){const v=$('bk').value;"
          "if(!guard(v))return;postFlash('/api/bambuddy/key',v,'bk-s')"
+         ".then(function(r){if(r.ok)hostPoll(0);});}"
+         "function setSs(){const v=$('yk').value;"
+         "if(!guard(v))return;postFlash('/api/spoolsync/key',v,'yk-s')"
          ".then(function(r){if(r.ok)hostPoll(0);});}"
          "$('ti').addEventListener('change',function(){"
          "postFlash('/api/tls',$('ti').checked?'1':'0','ti-s');});"
@@ -607,7 +628,7 @@ static void routes(WebServer &srv) {
   srv.on("/api/backend/mode", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_BACKEND))) return;
     const long m = srv.arg("plain").toInt();
-    if (m < 0 || m > 2) { srv.send(400, "text/plain", T(STR_W_ERROR)); return; }
+    if (m < 0 || m >= BACKEND_MODE_COUNT) { srv.send(400, "text/plain", T(STR_W_ERROR)); return; }
     // On an online service the mode is Spoolman already; the local one is a change.
     if ((BackendMode)m == backendMode() && !backendProfileIsOnline()) {
       srv.send(200, "text/plain", backendName());
@@ -717,8 +738,11 @@ static void routes(WebServer &srv) {
       // BamBuddy with authentication answers the credential half of the test
       // with 401 or 403 while the key is missing or wrong. The server is there
       // then, and "not reachable" sent people looking for a network fault.
-      const bool bb_auth = !r.ok && backendIsBamBuddy() && (r.code == 401 || r.code == 403);
-      const bool no_key  = bb_auth && !bambuddyApiKey()[0];
+      // SpoolSync the same way: its health check is public, the read after
+      // it is what the token opens.
+      const bool bb_auth = !r.ok && (backendIsBamBuddy() || backendIsSpoolSync()) &&
+                           (r.code == 401 || r.code == 403);
+      const bool no_key  = bb_auth && !backendApiKey()[0];
       // The same for Spoolman behind a password, or a server speaking its API
       // with a key. Shown in red either way: nothing works until it is right.
       const bool sm_auth = !r.ok && backendMode() == BACKEND_SPOOLMAN &&
@@ -770,6 +794,26 @@ static void routes(WebServer &srv) {
     // Tested again right away, so the address line can stop saying the key is
     // missing. The page asks GET /api/host for the answer; if the worker is
     // busy there is simply no new one, and nothing to test without an address.
+    if (strlen(backendBaseUrl()) > 7) {   // longer than "http://"
+      if (webJobState() == WJS_DONE) webJobTake();
+      webJobStart(WJ_HOST_TEST, nullptr, false);
+    }
+    srv.send(200, "text/plain", T(STR_W_SAVED));
+  });
+
+  // SpoolSync's token. Empty clears it, which leaves the backend not
+  // configured; anything else has to look like a token at least in length.
+  srv.on("/api/spoolsync/key", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_BACKEND))) return;
+    String key = srv.arg("plain");
+    key.trim();
+    if (key.length() > 0 && key.length() < 8) {
+      srv.send(400, "text/plain", T(STR_W_ERROR));
+      return;
+    }
+    spoolsyncSetApiKey(key.c_str());
+    // Tested again right away, as for BamBuddy's key: the address line then
+    // stops saying the key is missing.
     if (strlen(backendBaseUrl()) > 7) {   // longer than "http://"
       if (webJobState() == WJS_DONE) webJobTake();
       webJobStart(WJ_HOST_TEST, nullptr, false);

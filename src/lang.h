@@ -2286,6 +2286,12 @@ enum StringID {
   STR_W_BAT_RATE_NOTE,        // Web status battery: MAX17048 measures no current
   STR_W_C_STORAGE,            // Web status: card with SD card, flash layout and crash dump
   STR_LIST_SHOWN_OF,          // Link/copy list hint: %d rows shown of %d matching spools
+
+  // SpoolSync (services/spoolsync_api.h)
+  STR_W_SS_SETUP,                        // web, under the token field: where the token comes from
+  STR_LASTUSED_DESC_SPOOLSYNC_USED,      // last used screen, "last used" picked
+  STR_LASTUSED_DESC_SPOOLSYNC_WEIGHED,   // the same, "last weighed" picked
+
   STR_COUNT
 };
 

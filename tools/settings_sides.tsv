@@ -161,6 +161,8 @@ spool_mine	internal	-	-	which spools this scale created
 spool_recent0	internal	-	-	the spools picked last, offered first in the options popup
 spool_recent1	internal	-	-	the spools picked last, offered first in the options popup
 spoolman_ip	both	ui/spoolman_screen.cpp:backendApplyHost	web/pages/page_backend.cpp:/api/host
+ss_host	both	ui/spoolman_screen.cpp:backendApplyHost	web/pages/page_backend.cpp:/api/host
+ss_key	web	-	web/pages/page_backend.cpp:/api/spoolsync/key	a token is typed, the scale has a numeric pad
 tag2_ask	both	registry	registry
 tag_comp	device	ui/tag_companion_screen.cpp	-	follows with the Backend page
 tag_field	device	ui/tag_field_screen.cpp	-	follows with the Backend page

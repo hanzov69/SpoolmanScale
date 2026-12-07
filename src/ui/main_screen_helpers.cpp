@@ -206,7 +206,8 @@ void updateLinkButton() {
   // only thing it could do. Weighing needs a spool, the location one as well.
   const bool empty = !tag_present && !sm_found;
   if (btn_by_id) {
-    if (empty) lv_obj_clear_flag(btn_by_id, LV_OBJ_FLAG_HIDDEN);
+    // Not where the id is no number a person could know (SpoolSync).
+    if (empty && backendHasSpoolNumbers()) lv_obj_clear_flag(btn_by_id, LV_OBJ_FLAG_HIDDEN);
     else       lv_obj_add_flag(btn_by_id,   LV_OBJ_FLAG_HIDDEN);
   }
   if (empty) {
