@@ -95,6 +95,8 @@ static bool credentialsMissing() {
   if (backendProfileIsOnline()) return !spoolmanAuthActive();
   if (backendIsFilaMan())
     return filamanApiKey()[0] == '\0' || filamanDeviceToken()[0] == '\0';
+  // SpoolSync's token is never optional.
+  if (backendIsSpoolSync()) return spoolsyncApiKey()[0] == '\0';
   return backendIsBamBuddy() && setupKeyRequired() && bambuddyApiKey()[0] == '\0';
 }
 

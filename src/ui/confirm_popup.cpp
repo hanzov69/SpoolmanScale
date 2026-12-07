@@ -387,8 +387,9 @@ static void showSpoolWeightPopup(float grams, bool then_new_spool, bool measured
     { STR_SW_ALL_FILAMENT, fil_sub,     TARE_FILAMENT, [](lv_event_t *e) { scopePicked(CJ_TARE_FILAMENT); } },
     { STR_SW_ALL_VENDOR,   sm_vendor_g, TARE_VENDOR,   [](lv_event_t *e) { scopePicked(CJ_TARE_VENDOR); } },
   };
-  const bool shown[] = { backendCanTareSpool(), shared, shared };
-  const int n = (shown[0] ? 1 : 0) + (shared ? 2 : 0);
+  // The vendor on its own again: SpoolSync has the filament and no vendor.
+  const bool shown[] = { backendCanTareSpool(), shared, shared && backendCanTareVendor() };
+  const int n = (shown[0] ? 1 : 0) + (shown[1] ? 1 : 0) + (shown[2] ? 1 : 0);
   const bool warn = measured && bag_weight_g > 0.0f;
   const int y0 = warn ? SW_ROWS_Y_WARN : SW_ROWS_Y;
   const int cancel_y = y0 + n * SW_ROW_STEP;

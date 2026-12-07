@@ -28,6 +28,7 @@
 #include "services/spoolman_api.h"
 #include "services/spoolman_filament.h"
 #include "services/spoolman_filament_db.h"
+#include "services/spoolsync_api.h"
 #include "services/tag_field.h"
 #include "services/tag_uid.h"
 #include "services/text_util.h"
@@ -69,8 +70,14 @@ static int notSupported(const char* fn) {
   return BACKEND_NOT_SUPPORTED;
 }
 
+// Where SpoolSync is, for its adapter: the address and the token together.
+static SsServer spoolsyncAt() {
+  return SsServer{ backendBaseUrl(), spoolsyncApiKey() };
+}
+
 bool backendLastListPartial() {
-  return backendMode() == BACKEND_FILAMAN && filamanLastListPartial();
+  return (backendMode() == BACKEND_FILAMAN && filamanLastListPartial()) ||
+         (backendMode() == BACKEND_SPOOLSYNC && spoolsyncLastListPartial());
 }
 
 void backendRefreshMode() {
@@ -107,6 +114,8 @@ int backendGetSpoolJson(const char* base_url, int spool_id, JsonDocument& doc,
     case BACKEND_BAMBUDDY:
       return bbGetSpoolJson(backendBaseUrl(), bambuddyApiKey(), spool_id,
                             doc, timeout_ms, out_err);
+    case BACKEND_SPOOLSYNC:
+      return spoolsyncGetSpoolJson(spoolsyncAt(), spool_id, doc, timeout_ms, out_err);
     default:
       return spoolmanGetSpoolJson(base_url, spool_id, doc, timeout_ms, out_err);
   }
@@ -133,6 +142,14 @@ int backendGetSpoolListJson(const char* base_url, bool allow_archived, JsonDocum
       (void)filter;
       return bbGetSpoolListJson(backendBaseUrl(), bambuddyApiKey(), allow_archived,
                                 doc, timeout_ms, out_err);
+    case BACKEND_SPOOLSYNC:
+      // Rebuilt field by field as well, and paged like FilaMan. SpoolSync
+      // can filter on archived, so archived_only costs the archived alone.
+      (void)filter;
+      return spoolsyncGetSpoolListJson(spoolsyncAt(),
+                                       archived_only    ? SS_LIST_ARCHIVED
+                                       : allow_archived ? SS_LIST_ALL : SS_LIST_ACTIVE,
+                                       doc, timeout_ms, out_err);
     default:
       return spoolmanGetSpoolListJson(base_url, allow_archived, doc, timeout_ms, filter, out_err);
   }
@@ -172,6 +189,12 @@ int backendFindSpoolByTag(const char* base_url, const char* tag_uuid, JsonDocume
       (void)filter;
       return bbFindSpoolByTag(backendBaseUrl(), bambuddyApiKey(), tag_uuid,
                               doc, timeout_ms, out_err, tagNativeUid(tag_uuid));
+    case BACKEND_SPOOLSYNC:
+      // An exact lookup by the tag, the chip's own uid along as the second
+      // identity a spool may be on file under.
+      (void)filter;
+      return spoolsyncFindSpoolByTag(spoolsyncAt(), SsTagQuery{ tag_uuid, tagNativeUid(tag_uuid) },
+                                     doc, timeout_ms, out_err);
     default:
       // Spoolman goes through whichever extra field the user selected. The
       // field filter is passed along because a server that ignores the query
@@ -565,6 +588,8 @@ int backendGetLocationsJson(const char* base_url, JsonDocument& doc,
     case BACKEND_BAMBUDDY:
       return bbGetLocationsJson(backendBaseUrl(), bambuddyApiKey(), doc,
                                 timeout_ms, out_err);
+    case BACKEND_SPOOLSYNC:
+      return spoolsyncGetLocationsJson(spoolsyncAt(), doc, timeout_ms, out_err);
     default:
       return spoolmanGetLocationsJson(base_url, doc, timeout_ms, out_err);
   }
@@ -574,8 +599,8 @@ int backendGetSpoolFieldsJson(const char* base_url, JsonDocument& doc,
                               uint32_t timeout_ms, DeserializationError* out_err) {
   HttpStallTime stall(__func__);   // the loop stands still for this call
   // FilaMan equivalent is /api/v1/system-extra-fields, different shape.
-  // BamBuddy has a fixed schema and no extra fields at all.
-  if (backendIsFilaMan() || backendIsBamBuddy()) return notSupported("GetSpoolFieldsJson");
+  // BamBuddy and SpoolSync have a fixed schema and no extra fields at all.
+  if (backendMode() != BACKEND_SPOOLMAN) return notSupported("GetSpoolFieldsJson");
   return spoolmanGetSpoolFieldsJson(base_url, doc, timeout_ms, out_err);
 }
 
@@ -590,6 +615,10 @@ int backendGetHealthCode(const char* base_url, uint32_t timeout_ms) {
       // Two requests rather than one: BamBuddy has no /health, and the
       // second one is what tells a rejected key from an absent server.
       return bbGetHealthCode(backendBaseUrl(), bambuddyApiKey(), timeout_ms);
+    case BACKEND_SPOOLSYNC:
+      // Two requests as well: /health is public, the second one tells a
+      // rejected token from an absent server.
+      return spoolsyncGetHealthCode(spoolsyncAt(), timeout_ms);
     default:
       return spoolmanGetHealthCode(base_url, timeout_ms);
   }
@@ -604,6 +633,8 @@ bool backendGetVersion(const char* base_url, char* out_version, size_t out_size,
     case BACKEND_BAMBUDDY:
       return bbGetVersion(backendBaseUrl(), bambuddyApiKey(), out_version,
                           out_size, timeout_ms);
+    case BACKEND_SPOOLSYNC:
+      return spoolsyncGetVersion(backendBaseUrl(), out_version, out_size, timeout_ms);
     default:
       return spoolmanGetVersion(base_url, out_version, out_size, timeout_ms);
   }
@@ -613,13 +644,15 @@ void backendTargetSnapshot(BackendTarget* out) {
   out->mode = backendMode();
   snprintf(out->base, sizeof(out->base), "%s", backendBaseUrl());
   const char* key = out->mode == BACKEND_FILAMAN  ? filamanApiKey()
-                  : out->mode == BACKEND_BAMBUDDY ? bambuddyApiKey() : "";
+                  : out->mode == BACKEND_BAMBUDDY ? bambuddyApiKey()
+                  : out->mode == BACKEND_SPOOLSYNC ? spoolsyncApiKey() : "";
   snprintf(out->key, sizeof(out->key), "%s", key);
 }
 
 int backendGetLinkBaseAt(const BackendTarget& at, char* out, size_t out_size, uint32_t timeout_ms) {
   switch (at.mode) {
     case BACKEND_FILAMAN:
+    case BACKEND_SPOOLSYNC:   // no setting for the address its links carry
       return notSupported(__func__);
     case BACKEND_BAMBUDDY:
       return bbGetExternalUrl(at.base, at.key, out, out_size, timeout_ms);
@@ -642,6 +675,8 @@ int backendCountActiveSpools(const char* base_url, uint32_t timeout_ms) {
       return filamanCountActiveSpools(backendBaseUrl(), filamanApiKey(), timeout_ms);
     case BACKEND_BAMBUDDY:
       return bbCountActiveSpools(backendBaseUrl(), bambuddyApiKey(), timeout_ms);
+    case BACKEND_SPOOLSYNC:
+      return spoolsyncCountActiveSpools(spoolsyncAt(), timeout_ms);
     default:
       return spoolmanCountActiveSpools(base_url, timeout_ms);
   }
@@ -664,6 +699,9 @@ int backendInventoryStamp(const char* base_url, InventoryStamp* out, uint32_t ti
       // count there costs the whole list, which is what a stamp exists to
       // avoid. Answered here, without a request.
       return notSupported("InventoryStamp");
+    case BACKEND_SPOOLSYNC:
+      code = spoolsyncInventoryStamp(spoolsyncAt(), &out->count, &out->witness_id, timeout_ms);
+      break;
     default:
       code = spoolmanInventoryStamp(base_url, &out->count, &out->witness_id, timeout_ms);
       break;
@@ -724,7 +762,13 @@ bool backendCanTareSpool() {
 bool backendCanTareFilamentOrVendor() {
   // BamBuddy has no filament type and no vendor as objects - brand and
   // material are plain strings on the spool, so there is nothing to write to.
+  // SpoolSync has the type and no vendor: its spools carry vendor id 0, which
+  // is what leaves that one scope out.
   return backendMode() != BACKEND_BAMBUDDY;
+}
+
+bool backendCanTareVendor() {
+  return backendCanTareFilamentOrVendor() && backendMode() != BACKEND_SPOOLSYNC;
 }
 
 // ============================================================
@@ -780,6 +824,13 @@ int backendCreateSpool(const char* base_url, int template_spool_id, int filament
       return bbCreateSpool(backendBaseUrl(), bambuddyApiKey(), ns, out_spool_id,
                            timeout_ms);
     }
+    case BACKEND_SPOOLSYNC:
+      // Both anchors: the template says whether its empty spool is its own,
+      // the filament id is the fallback for a copy without one.
+      return spoolsyncCreateSpool(spoolsyncAt(),
+                                  SsSpoolCopy{ template_spool_id, filament_id, initial_weight,
+                                               spool_weight, remaining_weight },
+                                  out_spool_id, timeout_ms);
     default:
       return spoolmanCreateSpool(base_url, filament_id, initial_weight, spool_weight,
                                  remaining_weight, out_spool_id, timeout_ms);
@@ -908,6 +959,9 @@ void backendPlanTagFilament(const TagCreateInput& in, TagFilamentPlan* plan) {
       if (bambuddyBehindSpoolman()) spoolmanPlanTagFilament(backendFdbBaseUrl(), in, plan);
       else                          planBamBuddyColor(in, plan);
       break;
+    case BACKEND_SPOOLSYNC:
+      spoolsyncPlanTagFilament(spoolsyncAt(), in, plan);
+      break;
     default:
       spoolmanPlanTagFilament(backendBaseUrl(), in, plan);
       break;
@@ -948,6 +1002,9 @@ int backendPatchSpoolPrice(int spool_id, float price, float label_weight_g, uint
       if (label_weight_g <= 0.0f) return notSupported("PatchSpoolPrice");
       return bbPatchSpoolCost(backendBaseUrl(), bambuddyApiKey(), spool_id,
                               price * 1000.0f / label_weight_g, timeout_ms);
+    case BACKEND_SPOOLSYNC:
+      // SpoolSync keeps no price on a spool.
+      return notSupported("PatchSpoolPrice");
     default:
       return spoolmanPatchSpoolPrice(backendBaseUrl(), spool_id, price, timeout_ms);
   }
@@ -1012,6 +1069,17 @@ int backendCreateFromTag(const TagCreateInput& in, const TagFilamentPlan& plan,
     return proxy ? bambuddyCreateFromTag(in, plan, v, out)
                  : bambuddyCreateUnderSpoolman(in, plan, v, out);
   }
+  if (backendIsSpoolSync()) {
+    // One request: SpoolSync finds or makes the filament type with the
+    // spool. It keeps no price on a spool, so one that was given is lost.
+    out->spool_sent = true;
+    const int sc = spoolsyncCreateFromTag(spoolsyncAt(), in, plan,
+                                          SsNewSpoolWeights{ v.label_weight, v.remaining,
+                                                             v.chosen_tare_g },
+                                          &out->spool_id);
+    if (backendWriteOk(sc)) out->price_lost = v.price > 0.0f;
+    return sc;
+  }
   int filament_id = 0;
   int code = filamentForSpool(in, plan, out, &filament_id);
   if (code != 200) return code;
@@ -1043,8 +1111,8 @@ int backendCreateSpoolField(const char* base_url, const char* field_name,
   HttpStallTime stall(__func__);   // the loop stands still for this call
   // Creating system extra fields in FilaMan appears to need admin rights,
   // so this may stay unsupported on purpose. See integration doc.
-  // BamBuddy has no extra fields to create.
-  if (backendIsFilaMan() || backendIsBamBuddy()) return notSupported("CreateSpoolField");
+  // BamBuddy and SpoolSync have no extra fields to create.
+  if (backendMode() != BACKEND_SPOOLMAN) return notSupported("CreateSpoolField");
   int code = spoolmanCreateSpoolField(base_url, field_name, timeout_ms);
   // The probe cache would otherwise keep answering "absent" for the rest of
   // the session, and the field the user just created would stay unusable.
@@ -1094,6 +1162,13 @@ int backendPatchSpoolTag(const char* base_url, int spool_id, const char* uuid,
       return bbLinkTag(backendBaseUrl(), bambuddyApiKey(), spool_id,
                        is_tray ? nullptr : hex, is_tray ? hex : nullptr, timeout_ms);
     }
+    case BACKEND_SPOOLSYNC:
+      // One tag per spool, and its own route for each direction. A tag
+      // another spool holds moves over, see spoolsyncLinkTag().
+      if (!uuid || !uuid[0]) {
+        return spoolsyncUnlinkTag(spoolsyncAt(), spool_id, timeout_ms);
+      }
+      return spoolsyncLinkTag(spoolsyncAt(), spool_id, uuid, nullptr, timeout_ms);
     default: {
       // Whichever extra field the user picked, in that field's own notation.
       // A list field reached through here gets a one entry list, which is
@@ -1142,6 +1217,11 @@ int backendLinkSpoolTag(const char* base_url, int spool_id, const char* uuid,
     return filamanLinkRfidUid(backendBaseUrl(), filamanApiKey(), spool_id, uuid,
                               out_note, note_size, timeout_ms);
   }
+  if (backendIsSpoolSync() && uuid && uuid[0]) {
+    // Unique here too; the same write, with the note of whom it was taken from.
+    const SsNote note = { out_note, note_size };
+    return spoolsyncLinkTag(spoolsyncAt(), spool_id, uuid, &note, timeout_ms);
+  }
   // Only FilaMan's rfid_uid is unique. The rest take the ordinary write,
   // which already knows how to reach each backend.
   return backendPatchSpoolTag(base_url, spool_id, uuid, timeout_ms);
@@ -1169,6 +1249,15 @@ int backendPatchSpoolRemaining(const char* base_url, int spool_id, float remaini
       (void)tag_uuid;        // identified by id
       return bbUpdateSpoolWeight(backendBaseUrl(), bambuddyApiKey(), spool_id,
                                  gross, timeout_ms);
+    }
+    case BACKEND_SPOOLSYNC: {
+      // Gross again: SpoolSync stores what the pad showed and subtracts the
+      // empty spool itself (verified against aab0267 on 07.12.2026: 700 g
+      // with a 250 g spool reads as 450 g left).
+      float gross = (measured_g >= 0.0f) ? measured_g : (remaining + sm_spool_weight);
+      (void)last_used_iso;   // every reading is an entry in its weight history
+      (void)tag_uuid;        // identified by id
+      return spoolsyncUpdateWeight(spoolsyncAt(), spool_id, gross, timeout_ms);
     }
     default: {
       (void)tag_uuid;    // Spoolman identifies the spool by id only
@@ -1236,6 +1325,9 @@ int backendPatchInitialWeight(const char* base_url, int spool_id, float initial_
       return bbPatchSpoolFields(backendBaseUrl(), bambuddyApiKey(), spool_id,
                                 &label, nullptr, &used, nullptr, nullptr, timeout_ms);
     }
+    case BACKEND_SPOOLSYNC:
+      // Both weights and gross, the empty spool read off the server first.
+      return spoolsyncPatchInitialWeight(spoolsyncAt(), spool_id, initial_weight, timeout_ms);
     default:
       return spoolmanPatchInitialWeight(base_url, spool_id, initial_weight, timeout_ms);
   }
@@ -1249,6 +1341,8 @@ int backendPatchArchiveSpool(const char* base_url, int spool_id, uint32_t timeou
       return filamanSetStatus(backendBaseUrl(), filamanApiKey(), spool_id, "archived", timeout_ms);
     case BACKEND_BAMBUDDY:
       return bbArchiveSpool(backendBaseUrl(), bambuddyApiKey(), spool_id, timeout_ms);
+    case BACKEND_SPOOLSYNC:
+      return spoolsyncArchiveSpool(spoolsyncAt(), spool_id, timeout_ms);
     default:
       return spoolmanPatchArchiveSpool(base_url, spool_id, timeout_ms);
   }
@@ -1276,6 +1370,8 @@ int backendReactivateSpool(const char* base_url, int spool_id, float remaining,
       return bbUpdateSpoolWeight(backendBaseUrl(), bambuddyApiKey(), spool_id,
                                  gross, timeout_ms);
     }
+    case BACKEND_SPOOLSYNC:
+      return spoolsyncReactivateSpool(spoolsyncAt(), spool_id, gross, timeout_ms);
     default:
       // One request: unarchiving and the weight belong together, and a second
       // call that fails would leave the spool back but reading as empty.
@@ -1307,6 +1403,8 @@ int backendPatchSpoolWeight(const char* base_url, int spool_id, float spool_weig
       return bbPatchSpoolFields(backendBaseUrl(), bambuddyApiKey(), spool_id,
                                 nullptr, &core, nullptr, nullptr, nullptr, timeout_ms);
     }
+    case BACKEND_SPOOLSYNC:
+      return spoolsyncPatchCoreWeight(spoolsyncAt(), spool_id, spool_weight, timeout_ms);
     default:
       return spoolmanPatchSpoolWeight(base_url, spool_id, spool_weight, timeout_ms);
   }
@@ -1323,6 +1421,8 @@ int backendPatchFilamentSpoolWeight(const char* base_url, int filament_id, float
       // BamBuddy has no filament type as an object, brand and material are
       // plain strings on the spool. There is nothing to patch.
       return notSupported("PatchFilamentSpoolWeight");
+    case BACKEND_SPOOLSYNC:
+      return spoolsyncPatchTypeSpoolWeight(spoolsyncAt(), filament_id, spool_weight, timeout_ms);
     default:
       return spoolmanPatchFilamentSpoolWeight(base_url, filament_id, spool_weight, timeout_ms);
   }
@@ -1338,7 +1438,9 @@ int backendPatchVendorEmptySpoolWeight(const char* base_url, int vendor_id, floa
       return filamanPatchManufacturerFloat(backendBaseUrl(), filamanApiKey(), vendor_id,
                                            "empty_spool_weight_g", spool_weight, timeout_ms);
     case BACKEND_BAMBUDDY:
-      // No vendor object either, same reason as the filament above.
+    case BACKEND_SPOOLSYNC:
+      // No vendor object either: the brand is a string, on the spool in
+      // BamBuddy and on the filament type in SpoolSync.
       return notSupported("PatchVendorEmptySpoolWeight");
     default:
       return spoolmanPatchVendorEmptySpoolWeight(base_url, vendor_id, spool_weight, timeout_ms);
@@ -1359,6 +1461,9 @@ int backendPatchSpoolLocation(const char* base_url, int spool_id, const char* lo
       return bbPatchSpoolFields(backendBaseUrl(), bambuddyApiKey(), spool_id,
                                 nullptr, nullptr, nullptr,
                                 location_name ? location_name : "", nullptr, timeout_ms);
+    case BACKEND_SPOOLSYNC:
+      // A storage location's id, resolved from the name on the way out.
+      return spoolsyncPatchSpoolLocation(spoolsyncAt(), spool_id, location_name, timeout_ms);
     default:
       return spoolmanPatchSpoolLocation(base_url, spool_id, location_name, timeout_ms);
   }
@@ -1408,6 +1513,9 @@ int backendPatchSpoolLastDried(const char* base_url, int spool_id, const char* i
         default:
           return notSupported("PatchSpoolLastDried");
       }
+    case BACKEND_SPOOLSYNC:
+      // No field for it: the spool's notes, as on a BamBuddy without one.
+      return spoolsyncPatchDriedNote(spoolsyncAt(), spool_id, iso_datetime, timeout_ms);
     default:
       ensureSpoolmanField(LAST_DRIED_FIELD);
       return spoolmanPatchSpoolLastDried(base_url, spool_id, iso_datetime, timeout_ms);
@@ -1432,6 +1540,9 @@ int backendPatchFilamentDrying(int filament_id, int spool_id, const char* value,
     case BACKEND_BAMBUDDY:
       // No filament object and no field: the spool's note, as for the date.
       return bbPatchDryingNote(backendBaseUrl(), bambuddyApiKey(), spool_id, value, timeout_ms);
+    case BACKEND_SPOOLSYNC:
+      // The filament type has no free field either; the spool's notes.
+      return spoolsyncPatchDryingNote(spoolsyncAt(), spool_id, value, timeout_ms);
     default: {
       // Spoolman refuses an extra key it has no field for. The field is made
       // on that answer and the write tried once more, which costs nothing on
@@ -1754,7 +1865,8 @@ int backendGetSpoolDetail(int spool_id, AmsSpoolDetail& out, uint32_t timeout_ms
     if (last_used_mode == 1 || !used_iso[0]) {
       snprintf(used_iso, sizeof(used_iso), "%s", weighed);
     }
-  } else if (backendMode() == BACKEND_BAMBUDDY && last_used_mode == 1) {
+  } else if ((backendMode() == BACKEND_BAMBUDDY || backendMode() == BACKEND_SPOOLSYNC) &&
+             last_used_mode == 1) {
     // A consumption date under a "last weighed" caption would be wrong.
     used_iso[0] = '\0';
   }
@@ -1811,5 +1923,7 @@ int backendServerSpools(SpoolChoice* out, int max, int* n) {
   if (backendIsFilaMan()) return filamanManufacturerSpools(backendBaseUrl(), filamanApiKey(), out, max, n);
   if (bambuddyBehindSpoolman()) return spoolmanVendorSpools(bbSpoolmanUrl(), out, max, n);
   if (backendIsBamBuddy()) return bambuddyCatalogSpools(backendBaseUrl(), bambuddyApiKey(), out, max, n);
+  // SpoolSync has no list of empty spools; the scale's own stays on offer.
+  if (backendIsSpoolSync()) return notSupported("ServerSpools");
   return spoolmanVendorSpools(backendBaseUrl(), out, max, n);
 }

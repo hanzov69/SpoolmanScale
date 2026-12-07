@@ -14,6 +14,7 @@
 #include "services/bambuddy_api.h"
 #include "lang.h"
 #include "services/prefs_store.h"
+#include "services/spoolsync_api.h"
 
 // NVS keys. Kept short, NVS limits key length to 15 characters.
 #define NVS_BACKEND_MODE    "backend_mode"
@@ -22,6 +23,8 @@
 #define NVS_FILAMAN_HOST    "filaman_host"
 #define NVS_BAMBUDDY_KEY    "bb_key"
 #define NVS_BAMBUDDY_HOST   "bb_host"
+#define NVS_SPOOLSYNC_KEY   "ss_key"
+#define NVS_SPOOLSYNC_HOST  "ss_host"
 
 static BackendMode s_mode = BACKEND_SPOOLMAN;
 static char s_api_key[80]      = "";
@@ -32,6 +35,10 @@ static char s_filaman_base[80] = "";
 static char s_bambuddy_key[80]  = "";
 static char s_bambuddy_host[64] = "";
 static char s_bambuddy_base[80] = "";
+// SpoolSync tokens are "ss_" plus 40 hex characters, 43 in total.
+static char s_spoolsync_key[80]  = "";
+static char s_spoolsync_host[64] = "";
+static char s_spoolsync_base[80] = "";
 static uint8_t s_sm_auth        = SM_AUTH_NONE;
 static char    s_sm_user[64]    = "";
 static char    s_sm_secret[SM_SECRET_MAX_LEN + 1] = "";
@@ -53,6 +60,10 @@ static void rebuildFilamanBase() {
 
 static void rebuildBamBuddyBase() {
   backendComposeBase(s_bambuddy_base, sizeof(s_bambuddy_base), s_bambuddy_host);
+}
+
+static void rebuildSpoolSyncBase() {
+  backendComposeBase(s_spoolsync_base, sizeof(s_spoolsync_base), s_spoolsync_host);
 }
 
 // A credential goes into an HTTP header as it is, so a CR or LF inside it
@@ -147,9 +158,10 @@ void backendLoadSettings() {
   uint8_t raw = prefsGetUChar(NVS_BACKEND_MODE, BACKEND_SPOOLMAN);
   // Anything unknown falls back to Spoolman, so a value written by a newer
   // firmware cannot leave the device in a mode this build has no code for.
-  s_mode = (raw == BACKEND_FILAMAN)  ? BACKEND_FILAMAN
-         : (raw == BACKEND_BAMBUDDY) ? BACKEND_BAMBUDDY
-                                     : BACKEND_SPOOLMAN;
+  s_mode = (raw == BACKEND_FILAMAN)   ? BACKEND_FILAMAN
+         : (raw == BACKEND_BAMBUDDY)  ? BACKEND_BAMBUDDY
+         : (raw == BACKEND_SPOOLSYNC) ? BACKEND_SPOOLSYNC
+                                      : BACKEND_SPOOLMAN;
 
   String key = prefsGetString(NVS_FILAMAN_KEY, "");
   copyCredential(s_api_key, sizeof(s_api_key), key.c_str());
@@ -174,6 +186,13 @@ void backendLoadSettings() {
   s_bambuddy_host[sizeof(s_bambuddy_host) - 1] = '\0';
   rebuildBamBuddyBase();
 
+  String ss_key = prefsGetString(NVS_SPOOLSYNC_KEY, "");
+  copyCredential(s_spoolsync_key, sizeof(s_spoolsync_key), ss_key.c_str());
+  String ss_host = prefsGetString(NVS_SPOOLSYNC_HOST, "");
+  strncpy(s_spoolsync_host, ss_host.c_str(), sizeof(s_spoolsync_host) - 1);
+  s_spoolsync_host[sizeof(s_spoolsync_host) - 1] = '\0';
+  rebuildSpoolSyncBase();
+
   // Both channels, so the active backend is visible in a serial monitor as
   // well and not only on the card. writeBootBlock() repeats the same line
   // inside the daily log file, which is the one a user actually sends in.
@@ -186,11 +205,13 @@ void backendLoadSettings() {
 BackendMode backendMode() { return s_mode; }
 bool backendIsFilaMan()   { return s_mode == BACKEND_FILAMAN; }
 bool backendIsBamBuddy()  { return s_mode == BACKEND_BAMBUDDY; }
+bool backendIsSpoolSync() { return s_mode == BACKEND_SPOOLSYNC; }
 
 void backendSetSelection(BackendMode mode, uint8_t profile) {
-  s_mode = (mode == BACKEND_FILAMAN)  ? BACKEND_FILAMAN
-         : (mode == BACKEND_BAMBUDDY) ? BACKEND_BAMBUDDY
-                                      : BACKEND_SPOOLMAN;
+  s_mode = (mode == BACKEND_FILAMAN)   ? BACKEND_FILAMAN
+         : (mode == BACKEND_BAMBUDDY)  ? BACKEND_BAMBUDDY
+         : (mode == BACKEND_SPOOLSYNC) ? BACKEND_SPOOLSYNC
+                                       : BACKEND_SPOOLMAN;
   prefsPutUChar(NVS_BACKEND_MODE, (uint8_t)s_mode);
   backendProfileStore(s_mode == BACKEND_SPOOLMAN ? profile : (uint8_t)BP_SPOOLMAN);
   loadProfileAddress();
@@ -202,6 +223,7 @@ const char* backendBaseUrl() {
   switch (s_mode) {
     case BACKEND_FILAMAN:  return s_filaman_base;
     case BACKEND_BAMBUDDY: return s_bambuddy_base;
+    case BACKEND_SPOOLSYNC: return s_spoolsync_base;
     default:               return cfg_spoolman_base;
   }
 }
@@ -210,6 +232,7 @@ const char* backendHost() {
   switch (s_mode) {
     case BACKEND_FILAMAN:  return s_filaman_host;
     case BACKEND_BAMBUDDY: return s_bambuddy_host;
+    case BACKEND_SPOOLSYNC: return s_spoolsync_host;
     default:               return cfg_spoolman_ip;
   }
 }
@@ -273,6 +296,13 @@ void backendSetHost(const char* host) {
       prefsPutString(NVS_BAMBUDDY_HOST, s_bambuddy_host);
       logSDf("Backend: BamBuddy host -> %s", s_bambuddy_host);
       return;
+    case BACKEND_SPOOLSYNC:
+      strncpy(s_spoolsync_host, host, sizeof(s_spoolsync_host) - 1);
+      s_spoolsync_host[sizeof(s_spoolsync_host) - 1] = '\0';
+      rebuildSpoolSyncBase();
+      prefsPutString(NVS_SPOOLSYNC_HOST, s_spoolsync_host);
+      logSDf("Backend: SpoolSync host -> %s", s_spoolsync_host);
+      return;
     default:
       break;
   }
@@ -316,6 +346,26 @@ void bambuddySetApiKey(const char* key) {
   copyCredential(s_bambuddy_key, sizeof(s_bambuddy_key), key);
   prefsPutString(NVS_BAMBUDDY_KEY, s_bambuddy_key);
   logSDf("Backend: BamBuddy API key %s", s_bambuddy_key[0] ? "stored" : "cleared");
+}
+
+const char* spoolsyncApiKey() { return s_spoolsync_key; }
+
+void spoolsyncSetApiKey(const char* key) {
+  if (!key) return;
+  copyCredential(s_spoolsync_key, sizeof(s_spoolsync_key), key);
+  prefsPutString(NVS_SPOOLSYNC_KEY, s_spoolsync_key);
+  // A connection kept open was made for the old token's requests.
+  backendConnClose();
+  logSDf("Backend: SpoolSync API token %s", s_spoolsync_key[0] ? "stored" : "cleared");
+}
+
+const char* backendApiKey() {
+  switch (s_mode) {
+    case BACKEND_FILAMAN:   return s_api_key;
+    case BACKEND_BAMBUDDY:  return s_bambuddy_key;
+    case BACKEND_SPOOLSYNC: return s_spoolsync_key;
+    default:                return "";
+  }
 }
 
 uint8_t     spoolmanAuthMode()   { return s_sm_auth; }
@@ -389,6 +439,7 @@ const char* backendModeName(BackendMode mode) {
   switch (mode) {
     case BACKEND_FILAMAN:  return "FilaMan";
     case BACKEND_BAMBUDDY: return "BamBuddy";
+    case BACKEND_SPOOLSYNC: return "SpoolSync";
     default:               return "Spoolman";
   }
 }
@@ -405,6 +456,7 @@ static const BackendInfo BACKEND_INFO[] = {
   { BACKEND_SPOOLMAN, false, "7912" },
   { BACKEND_FILAMAN,  true,  "8083" },
   { BACKEND_BAMBUDDY, true,  "8000" },
+  { BACKEND_SPOOLSYNC, true, "80" },
 };
 
 const BackendInfo* backendInfoList(size_t* count) {
@@ -425,6 +477,7 @@ const char* backendBadge() {
     // Which database is behind BamBuddy decides where every read and write
     // lands, and it can change while the scale runs - worth the one letter.
     case BACKEND_BAMBUDDY: return (bbInventoryMode() == BB_INV_SPOOLMAN) ? "BBS" : "BBY";
+    case BACKEND_SPOOLSYNC: return "SSY";
     default:               return backendProfileBadge();
   }
 }
@@ -446,6 +499,14 @@ bool backendSpoolPageUrl(int spool_id, char* out, size_t out_size) {
     case BACKEND_FILAMAN:
       snprintf(out, out_size, "%s/spools/%d", base, spool_id);
       return true;
+    case BACKEND_SPOOLSYNC: {
+      // The page is named by the spool's uuid; the id is the scale's own
+      // number for it (services/spoolsync_ids.h).
+      char uuid[SPOOLSYNC_UUID_LEN];
+      if (!spoolsyncSpoolUuid(spool_id, uuid, sizeof(uuid))) return false;
+      snprintf(out, out_size, "%s/spools/%s", base, uuid);
+      return true;
+    }
     default:
       return false;
   }
@@ -468,6 +529,8 @@ bool backendWebUiUrl(char* out, size_t out_size) {
   return true;
 }
 
+bool backendHasSpoolNumbers() { return s_mode != BACKEND_SPOOLSYNC; }
+
 void backendStatusLine(char* out, size_t out_size) {
   if (!out || out_size == 0) return;
 
@@ -481,6 +544,12 @@ void backendStatusLine(char* out, size_t out_size) {
       host[0] ? host : "-",
       s_api_key[0] ? "set" : "empty",
       s_device_token[0] ? "set" : "empty",
+      backendIsConfigured() ? "yes" : "no");
+  } else if (backendIsSpoolSync()) {
+    snprintf(out, out_size, "%s | host=%s | key=%s | configured=%s",
+      backendName(),
+      host[0] ? host : "-",
+      s_spoolsync_key[0] ? "set" : "empty",
       backendIsConfigured() ? "yes" : "no");
   } else if (backendIsBamBuddy()) {
     // The key is reported but never gates "configured" - an instance with
@@ -552,6 +621,8 @@ void backendTextOnline(const char* src, char* out, size_t out_size) {
 
 bool backendIsConfigured() {
   if (strlen(backendBaseUrl()) <= 7) return false;   // longer than "http://"
+  // SpoolSync answers nothing but /health without its token.
+  if (backendIsSpoolSync()) return s_spoolsync_key[0] != '\0';
   if (!backendIsFilaMan()) return true;              // Spoolman and BamBuddy need no credentials
   return s_api_key[0] != '\0' && s_device_token[0] != '\0';
 }

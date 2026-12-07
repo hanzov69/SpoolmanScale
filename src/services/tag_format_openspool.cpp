@@ -1,5 +1,6 @@
 // The OpenSpool record, and FilaMan's, which is the same JSON under another
 // protocol name: one NDEF record on an NTAG, built, written and read back.
+#include "services/backend.h"
 #include "tag_write.h"
 
 #include <ArduinoJson.h>
@@ -95,6 +96,9 @@ static const char* protoName(TagFormat fmt) {
 // only that one arrives there as spool 0. Neither replaces the other.
 int tagw::buildOpenSpoolJson(const AceFields *f, int spool_id, TagFormat fmt,
                              char *json, size_t json_len) {
+  // Only a number the server knows too: SpoolSync's spools have none, and
+  // the scale's own counter for them means nothing to another reader.
+  if (!backendHasSpoolNumbers()) spool_id = 0;
   int n = snprintf(json, json_len,
     "{\"protocol\":\"%s\",\"version\":\"1.0\",\"type\":\"%s\","
     "\"color_hex\":\"%02X%02X%02X\",\"brand\":\"%s\","

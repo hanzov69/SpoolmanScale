@@ -51,7 +51,8 @@ void dryingSyncNote(JsonObjectConst spool) {
   // does not describe. The lookup has judged the pair just before this.
   if (tagSpoolLookupDiffers()) return;
 
-  const bool bambuddy = backendIsBamBuddy();
+  // BamBuddy and SpoolSync keep the advice on the spool, in its note.
+  const bool bambuddy = backendIsBamBuddy() || backendIsSpoolSync();
   const int filament_id = spool["filament"]["id"] | 0;
   const int spool_id    = spool["id"] | 0;
   const int key = bambuddy ? spool_id : filament_id;
@@ -92,7 +93,7 @@ void dryingSyncNote(JsonObjectConst spool) {
 void dryingSyncTick() {
   if (!s_pending || !wifi_ok) return;
   s_pending = false;
-  s_tried_id = backendIsBamBuddy() ? s_spool_id : s_filament_id;
+  s_tried_id = (backendIsBamBuddy() || backendIsSpoolSync()) ? s_spool_id : s_filament_id;
   snprintf(s_tried_value, sizeof(s_tried_value), "%s", s_value);
   const int code = s_native
       ? backendPatchFilamentDryingNative(s_filament_id, s_fill, DRYING_WRITE_TIMEOUT)

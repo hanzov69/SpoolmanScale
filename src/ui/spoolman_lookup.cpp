@@ -453,7 +453,7 @@ void applyLastUsed(const char* native_iso, const char* weighed_iso, int spool_id
       strncpy(iso, weighed_iso, sizeof(iso) - 1);
       iso[sizeof(iso) - 1] = '\0';
     }
-  } else if (backendIsBamBuddy() && last_used_mode == 1) {
+  } else if ((backendIsBamBuddy() || backendIsSpoolSync()) && last_used_mode == 1) {
     // Weighed mode with nothing to show beats showing a consumption date
     // under a "last weighed" label.
     iso[0] = '\0';

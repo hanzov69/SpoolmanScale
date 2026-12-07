@@ -60,6 +60,11 @@ static void applyPendingModeChange() {
 #define BK_COL_W          146
 #define BK_COL_X0          12
 #define BK_COL_STEP       155
+// A row of four - the local one since SpoolSync - keeps the 456 px and has
+// 108 px columns with 8 px between; "BamBuddy" alone takes about 93 of them.
+#define BK_ROW_W          456
+#define BK_COL_GAP_NARROW   8
+#define BK_COL_PAD_NARROW   8
 #define BK_MARK_PX         32   // backendMarkImage()
 #define BK_MARK_GAP         6
 // The settings page: the rows, the address, one line of credentials, the pair
@@ -199,6 +204,7 @@ static void addWebSetupButton(lv_obj_t *parent, int x) {
 
 // ---- the two rows of backends -----------------------------------------------
 struct ChoiceButton {
+  int         cols;      // how many share the row: three fill it as laid out above
   int         col;
   int         y;
   int         h;
@@ -216,17 +222,23 @@ static int textWidth(const char *s, const lv_font_t *font) {
 // pair, with an optional line under the name. Placed by hand rather than by
 // flex, so uiSegmentLook() finds every label as a direct child.
 static lv_obj_t *addChoiceButton(lv_obj_t *scr, const ChoiceButton &c) {
+  // A row of more than three shares the same width in narrower columns.
+  const int col_w = (c.cols > 3) ? (BK_ROW_W - (c.cols - 1) * BK_COL_GAP_NARROW) / c.cols : BK_COL_W;
+  const int step  = (c.cols > 3) ? col_w + BK_COL_GAP_NARROW : BK_COL_STEP;
   lv_obj_t *b = lv_btn_create(scr);
-  lv_obj_set_size(b, BK_COL_W, c.h);
-  lv_obj_set_pos(b, BK_COL_X0 + c.col * BK_COL_STEP, c.y);
+  lv_obj_set_size(b, col_w, c.h);
+  lv_obj_set_pos(b, BK_COL_X0 + c.col * step, c.y);
   lv_obj_set_style_radius(b, UI_RADIUS_ROW, 0);
   lv_obj_set_style_pad_all(b, 0, 0);
 
   const lv_img_dsc_t *mark = backendMarkImage(c.mark);
   const char *sub = c.sub_str ? T(c.sub_str) : nullptr;
   const int text_w = LV_MAX(textWidth(c.text, UI_FONT_BODY), sub ? textWidth(sub, UI_FONT_CAPTION) : 0);
+  // The name is what the button is read by: where a narrow column has no room
+  // for both, the mark gives way.
+  if (mark && BK_MARK_PX + BK_MARK_GAP + text_w > col_w - BK_COL_PAD_NARROW) mark = nullptr;
   const int mark_w = mark ? BK_MARK_PX + BK_MARK_GAP : 0;
-  const int x = LV_MAX(0, (BK_COL_W - mark_w - text_w) / 2);
+  const int x = LV_MAX(0, (col_w - mark_w - text_w) / 2);
   if (mark) {
     lv_obj_t *img = lv_img_create(b);
     lv_img_set_src(img, mark);
@@ -306,7 +318,7 @@ static void addLocalButtons(lv_obj_t *scr, int y, int h) {
   const BackendInfo *rows = backendInfoList(&n);
   for (size_t i = 0; i < n; i++) {
     const BackendMode m = rows[i].mode;
-    const ChoiceButton c = { (int)i, y, h, backendModeMark(m), backendModeName(m), 0,
+    const ChoiceButton c = { (int)n, (int)i, y, h, backendModeMark(m), backendModeName(m), 0,
                              !online && m == backendMode() };
     lv_obj_t *b = addChoiceButton(scr, c);
     // The mode is stored in user_data so one callback serves every button.
@@ -325,7 +337,7 @@ static lv_obj_t *addOnlineButtons(lv_obj_t *scr, int y, int h) {
     const uint8_t id = BACKEND_ONLINE_ORDER[i];
     if (!backendProfileIsPartner(id)) continue;
     const BackendProfile &p = backendProfile(id);
-    const ChoiceButton c = { col++, y, h, backendProfileMark(id), p.name,
+    const ChoiceButton c = { 3, col++, y, h, backendProfileMark(id), p.name,
                              p.account_url[0] ? STR_BACKEND_PRO_PLAN : 0,
                              online && backendProfileId() == id };
     lv_obj_t *b = addChoiceButton(scr, c);
@@ -334,7 +346,7 @@ static lv_obj_t *addOnlineButtons(lv_obj_t *scr, int y, int h) {
   }
   char label[24];
   snprintf(label, sizeof(label), "%s " LV_SYMBOL_RIGHT, T(STR_BACKEND_INTERNET));
-  const ChoiceButton net = { col, y, h, BACKEND_MARK_NONE, label, 0,
+  const ChoiceButton net = { 3, col, y, h, BACKEND_MARK_NONE, label, 0,
                              online && !backendProfileIsPartner(backendProfileId()) };
   lv_obj_t *b = addChoiceButton(scr, net);
   lv_obj_add_event_cb(b, onInternetButton, LV_EVENT_CLICKED, NULL);
@@ -464,6 +476,19 @@ static void addBambuddyRows(lv_obj_t *scr) {
   addWebSetupButton(scr, BK_BTN_X2);
 }
 
+// One token, and unlike BamBuddy's key never optional. Entered in the browser
+// like the others - and so is the address as a rule: SpoolSync is usually
+// reached by name and over https, which the pad cannot type. Its options are
+// the shared list, filtered to this backend.
+static void addSpoolsyncRows(lv_obj_t *scr) {
+  addCredentialCell(scr, BK_CRED_X1, { T(STR_BACKEND_APIKEY), spoolsyncApiKey()[0] != '\0', nullptr });
+  addOptionsButton(scr, BK_BTN_X1, BK_BTN_Y, [](lv_event_t *e) {
+    logSD("BTN: Backend -> SpoolSync options");
+    show_spoolman_options_pending = true;
+  });
+  addWebSetupButton(scr, BK_BTN_X2);
+}
+
 void buildBackendScreen() {
   logSD("BUILD: BackendScreen");
   applyPendingModeChange();
@@ -514,4 +539,5 @@ void buildBackendScreen() {
 
   if (backendIsFilaMan())  addFilamanRows(scr_backend);
   if (backendIsBamBuddy()) addBambuddyRows(scr_backend);
+  if (backendIsSpoolSync()) addSpoolsyncRows(scr_backend);
 }

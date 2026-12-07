@@ -119,7 +119,7 @@ static String statusJson() {
   j += ",\"scans\":" + String(scan_count);
   j += ",\"config\":" + String(webConfigEnabled() ? "true" : "false");
   j += ",\"maint\":" + String(webMaintenanceEnabled() ? "true" : "false");
-  j += ",\"creds\":" + String((backendIsFilaMan()||backendIsBamBuddy()) ? "true" : "false");
+  j += ",\"creds\":" + String((backendIsFilaMan()||backendIsBamBuddy()||backendIsSpoolSync()) ? "true" : "false");
   j += ",\"filaman\":" + String(backendIsFilaMan() ? "true" : "false");
   j += ",\"fmKey\":" + String(filamanApiKey()[0] ? "true" : "false");
   j += ",\"fmToken\":" + String(filamanDeviceToken()[0] ? "true" : "false");

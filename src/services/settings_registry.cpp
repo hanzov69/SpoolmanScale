@@ -138,7 +138,7 @@ static const char* tagReadSub() {
 // The subtitle names the two sources, and they differ per backend.
 static const char* lastUsedSub() {
   return T(backendIsFilaMan()  ? STR_BTN_LASTUSED_MODE_SUB_FM
-         : backendIsBamBuddy() ? STR_BTN_LASTUSED_MODE_SUB_BB
+         : (backendIsBamBuddy() || backendIsSpoolSync()) ? STR_BTN_LASTUSED_MODE_SUB_BB
                                : STR_BTN_LASTUSED_MODE_SUB);
 }
 
@@ -477,9 +477,10 @@ const SettingDesc* settingById(const char *id) {
 }
 
 bool settingVisible(const SettingDesc &s) {
-  uint8_t here = backendIsFilaMan()  ? SC_FILAMAN
-               : backendIsBamBuddy() ? SC_BAMBUDDY
-                                     : SC_SPOOLMAN;
+  uint8_t here = backendIsFilaMan()   ? SC_FILAMAN
+               : backendIsBamBuddy()  ? SC_BAMBUDDY
+               : backendIsSpoolSync() ? SC_SPOOLSYNC
+                                      : SC_SPOOLMAN;
   if (!(s.scope & here)) return false;
   if (s.applies && !s.applies()) return false;
   return true;

@@ -274,6 +274,9 @@ int  backendPatchExtraField(const char* base_url, int spool_id, const char* key,
 // core_weight and drops it. Asked by the tare popup before it is built.
 bool backendCanTareSpool();
 bool backendCanTareFilamentOrVendor();
+// The vendor scope alone, for a backend that has the filament and no vendor
+// to write to (SpoolSync). Never true where the one above is false.
+bool backendCanTareVendor();
 
 // --- creating ------------------------------------------------
 // Copies a spool. Both anchors are passed because the backends disagree on

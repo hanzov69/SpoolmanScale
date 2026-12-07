@@ -5015,6 +5015,18 @@ const char* const STRINGS[][3] = {
   { "%d von %d Spulen gezeigt - fehlt eine? Per Spool-ID verknüpfen",
     "%d of %d spools shown - missing one? Use Spool-ID",
     "%d bobines sur %d affichées - absente ? Liez-la par son ID" },  // STR_LIST_SHOWN_OF
+
+  // SpoolSync. The permission names are SpoolSync's own and stay as they are
+  // in every language: they are what its token dialog lists.
+  { "Das Token legst du in SpoolSync unter <b>Einstellungen › API-Tokens</b> an. Es braucht die Rechte <b>spools:view</b>, <b>spools:edit</b>, <b>spools:create</b>, <b>storage:view</b> und <b>filament_types:view</b>. SpoolSync zeigt es nur einmal.",
+    "Create the token in SpoolSync under <b>Settings › API tokens</b>. It needs the permissions <b>spools:view</b>, <b>spools:edit</b>, <b>spools:create</b>, <b>storage:view</b> and <b>filament_types:view</b>. SpoolSync shows it only once.",
+    "Créez le jeton dans SpoolSync, sous <b>Réglages › Jetons d'API</b> (Settings › API tokens). Il lui faut les droits <b>spools:view</b>, <b>spools:edit</b>, <b>spools:create</b>, <b>storage:view</b> et <b>filament_types:view</b>. SpoolSync ne l'affiche qu'une seule fois." },  // STR_W_SS_SETUP
+  { "SpoolSync führt für jede Spule einen Gewichtsverlauf. 'Zuletzt benutzt' ist der letzte Eintrag, den ein Drucker gebucht hat. Solange es keinen gibt, zeigt der Hauptscreen ersatzweise die letzte Wägung an.",
+    "SpoolSync keeps a weight history for every spool. 'Last used' is the newest entry a printer booked. Until there is one, the main screen falls back to the last weighing.",
+    "SpoolSync tient un historique de poids par bobine. 'Dernier usage' est la dernière entrée enregistrée par une imprimante. Sans une telle entrée, l'écran principal affiche la dernière pesée." },  // STR_LASTUSED_DESC_SPOOLSYNC_USED
+  { "SpoolSync trägt jede Wägung mit Zeitstempel in den Gewichtsverlauf der Spule ein, auch die von dieser Waage. Der Hauptscreen zeigt dann 'Zuletzt gewogen'. Es wird nichts zusätzlich gespeichert.",
+    "SpoolSync records every weighing with a timestamp in the spool's weight history, including the ones from this scale. The main screen then shows 'last weighed'. Nothing extra is stored.",
+    "SpoolSync note chaque pesée et sa date dans l'historique de poids de la bobine, y compris celles de cette balance. L'écran principal affiche alors 'Dernière pesée'. Rien d'autre n'est écrit." },  // STR_LASTUSED_DESC_SPOOLSYNC_WEIGHED
 };
 
 StringID tagWriteResultString(uint8_t code) {

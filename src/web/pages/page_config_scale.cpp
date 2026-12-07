@@ -180,7 +180,8 @@ static void lastUsedRow(String& h, const SettingDesc& s, const char* sub) {
   h += F("<select id='lu'><option value='0'");
   if (last_used_mode == 0) h += F(" selected");
   h += '>';
-  h += T(first);
+  // SpoolSync's own name, as on the device: its weight history is the source.
+  if (backendIsSpoolSync()) h += backendName(); else h += T(first);
   h += F("</option><option value='1'");
   if (last_used_mode == 1) h += F(" selected");
   h += '>';

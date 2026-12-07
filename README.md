@@ -77,7 +77,7 @@ Questions or trouble? Have a look at [Troubleshooting](https://niko11111.github.
 - 🏷️ **Reads the tags of many makers** – Bambu Lab, Creality CFS, Snapmaker, Anycubic ACE, TigerTag, OpenSpool and FilaMan, and with the PN7160 reader also OpenPrintTag. Which tag works with which reader: [Spools, tags & printers](https://niko11111.github.io/SpoolmanScale-Docs/use/compatibility/)
 - 🔗 **Links and writes tags** – any NTAG sticker or MIFARE card can be linked to a spool, and the scale writes OpenSpool, FilaMan, Anycubic ACE, TigerTag and Creality CFS, with every backend. A spool can carry a tag on each side, so a single reader is enough. When you link, the spool whose remaining weight matches the pad comes first, and the scale asks before tag and spool disagree. [NFC tags](https://niko11111.github.io/SpoolmanScale-Docs/use/tags/)
 - 🧵 **Creates spools at the scale** – from a maker's tag with material, colour and temperatures filled in, from a blank tag, without any tag by its ID, or as a copy of the spool that is running low
-- 🔀 **Four backends** – Spoolman, FilaMan and BamBuddy on your network, Spooly online, with https and servers behind a key or a password. A second server for each backend, for example a test server, is one click away in the browser. [Backends](https://niko11111.github.io/SpoolmanScale-Docs/use/backends/)
+- 🔀 **Five backends** – Spoolman, FilaMan, BamBuddy and SpoolSync on your network, Spooly online, with https and servers behind a key or a password. A second server for each backend, for example a test server, is one click away in the browser. [Backends](https://niko11111.github.io/SpoolmanScale-Docs/use/backends/)
 - 🖨️ **AMS view** – with FilaMan and BamBuddy: up to twelve units with their bays, material, colour, remaining filament, humidity and temperature, and the bay in print highlighted. Tap a bay for the spool behind it. [AMS view](https://niko11111.github.io/SpoolmanScale-Docs/use/ams/)
 - 🌡️ **Drying, location and room climate** – a colour-coded drying date with thresholds per material, storage locations with a popup when you take a spool off, and with the optional SHT4x sensor the room's humidity and temperature with 24 hour curves. [Drying & location](https://niko11111.github.io/SpoolmanScale-Docs/use/drying/)
 - 🏷️ **Label printing** – print spool and filament labels right at the scale on Bluetooth label printers from Phomemo and NIIMBOT, with a QR code that opens the spool in your backend. Printers are added step by step, and for that I depend on the community: ask for yours with the [request form](https://spoolmanscale.com/label-printer/) or as a [GitHub issue](https://github.com/Niko11111/SpoolmanScale/issues), or add it yourself in a pull request. [Label printers](https://niko11111.github.io/SpoolmanScale-Docs/use/printers/)
@@ -191,6 +191,20 @@ Shows the scale's web interface inside FilaMan, with its own entry in the naviga
 ### <img src="https://raw.githubusercontent.com/Niko11111/SpoolmanScale/main/images/BamBuddy_logo.png" height="20" align="top"> BamBuddy
 
 BamBuddy needs an **API key**. It keeps its inventory in its own database or uses a Spoolman server behind it; the scale detects which of the two it is talking to and says so in the status bar. BamBuddy is very strong with several Bambu printers in LAN or Developer Mode.
+
+### SpoolSync
+
+[SpoolSync](https://github.com/Spool-Sync/SpoolSync-App) needs an **API token**. Create it in SpoolSync under **Settings › API tokens** with the permissions `spools:view`, `spools:edit`, `spools:create`, `storage:view` and `filament_types:view`, and enter it on the scale's web interface under **Backend**, together with the address. SpoolSync is usually reached by name and over https, which the scale's number pad cannot type, so the address goes in there as well: `https://spoolsync.example`.
+
+The scale uses SpoolSync's own REST API; nothing has to be installed or changed on the SpoolSync side. A few things differ from the other three:
+
+- **Weights**: SpoolSync stores the weight with the empty spool and subtracts it itself. The scale sends what it weighed and shows what is left. Every weighing appears in the spool's weight history with the source `spoolmanscale`.
+- **Tags**: one tag per spool. Linking a tag that another spool holds moves it to the new one.
+- **Empty spool weight**: for one spool or for its filament type. SpoolSync has no brand to store one on.
+- **Archive** marks the spool archived and empty; putting it back on the scale brings it back with its weight.
+- **Drying date and drying advice** are kept in the spool's notes, as `[last_dried:2026-12-07]` and `[drying:55 °C, 8 h]`.
+- **Spool numbers**: SpoolSync names spools by a long id, not a number. The `#12` the scale shows is its own counter and changes after a restart, so *Spool by ID* is not offered.
+- Not available: the AMS view, a second tag per spool, the filament database picker, labels drawn by the server, a price on a spool, and a second SpoolSync server in the second server set (the one address is used by both sets).
 
 ### Other servers
 

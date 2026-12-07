@@ -160,8 +160,10 @@ static void runAddressTest() {
   // with 401 or 403 while the key is missing or wrong. The server is there,
   // and during the setup the key is only entered in the next step, so this
   // leads on to that step instead of ending here.
-  if (!sm_reachable && backendIsBamBuddy() && (hcode == 401 || hcode == 403)) {
-    const bool has_key = bambuddyApiKey()[0] != '\0';
+  // SpoolSync the same: /health answers, the token is what is missing or wrong.
+  if (!sm_reachable && (backendIsBamBuddy() || backendIsSpoolSync()) &&
+      (hcode == 401 || hcode == 403)) {
+    const bool has_key = backendApiKey()[0] != '\0';
     char buf[64];
     if (has_key) {
       snprintf(buf, sizeof(buf), "%s (HTTP %d)", T(STR_BB_KEY_REJECTED), hcode);
@@ -175,10 +177,10 @@ static void runAddressTest() {
     setMainContinues(true);
     setupNoteKeyRequired(true);
     setupNoteServerLater(false);
-    logSDf("Spoolman IP test: BamBuddy reachable, API key %s (HTTP %d)",
-           has_key ? "rejected" : "missing", hcode);
-    Serial.printf("Spoolman IP test: BamBuddy reachable, API key %s (HTTP %d)\n",
-                  has_key ? "rejected" : "missing", hcode);
+    logSDf("Spoolman IP test: %s reachable, API key %s (HTTP %d)",
+           backendName(), has_key ? "rejected" : "missing", hcode);
+    Serial.printf("Spoolman IP test: %s reachable, API key %s (HTTP %d)\n",
+                  backendName(), has_key ? "rejected" : "missing", hcode);
     updateHeaderStatus();
     return;
   }

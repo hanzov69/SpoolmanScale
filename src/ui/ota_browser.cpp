@@ -111,14 +111,16 @@ static bool showsCredentials() {
 }
 
 // BamBuddy and an online service ask for a single key, FilaMan for two.
-static bool oneKeyOnly() { return backendIsBamBuddy() || backendProfileIsOnline(); }
+static bool oneKeyOnly() {
+  return backendIsBamBuddy() || backendIsSpoolSync() || backendProfileIsOnline();
+}
 
 // The key of the service the screen is about: the partner it shows before the
 // switch, else the active backend.
 static bool shownKeyPresent() {
   if (s_key_profile < BP_COUNT) return backendProfileHasSecret(s_key_profile);
   if (backendProfileIsOnline()) return spoolmanAuthActive();
-  return backendIsBamBuddy() ? bambuddyApiKey()[0] != '\0' : filamanApiKey()[0] != '\0';
+  return oneKeyOnly() ? backendApiKey()[0] != '\0' : filamanApiKey()[0] != '\0';
 }
 
 // Everything except the firmware upload uses the neutral title and skips the

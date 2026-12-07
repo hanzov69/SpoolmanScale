@@ -51,7 +51,9 @@ const char* labelLinkBase() {
 }
 
 bool labelLinkDue() {
-  if (backendIsFilaMan() || strlen(backendBaseUrl()) < LABEL_LINK_MIN_BASE) return false;
+  // FilaMan and SpoolSync keep no such address to ask for.
+  if (backendIsFilaMan() || backendIsSpoolSync() ||
+      strlen(backendBaseUrl()) < LABEL_LINK_MIN_BASE) return false;
   if (!s_known || s_gen != backendGeneration()) return true;
   return millis() - s_asked_ms >= LABEL_LINK_TTL_MS;
 }
