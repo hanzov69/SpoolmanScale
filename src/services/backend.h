@@ -205,6 +205,13 @@ bool backendWebUiUrl(char* out, size_t out_size);
 // (services/spoolsync_ids.h) that the next restart hands out differently.
 bool backendHasSpoolNumbers();
 
+// The spool's id as a person reads it, on a label above all: "#12" where the
+// server numbers its spools, and on SpoolSync the first eight digits of the
+// uuid, "3f9a1c2e" - what its page's address begins with, and the same after
+// a restart, which the scale's own number is not. False with out empty on
+// SpoolSync for a number that stands for no spool.
+bool backendSpoolRef(int spool_id, char* out, size_t out_size);
+
 // One line summary of the active backend for boot logs and diagnostics.
 //
 //   Spoolman | host=192.168.1.50 | configured=yes
